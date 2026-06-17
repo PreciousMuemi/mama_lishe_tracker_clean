@@ -60,3 +60,18 @@ class Payment(Base):
     paid_at = Column(DateTime, default=datetime.utcnow)
 
     sale = relationship("Sale", back_populates="payment")
+
+
+class PaymentIntent(Base):
+    __tablename__ = "payment_intents"
+
+    id = Column(Integer, primary_key=True)
+    sale_id = Column(Integer, ForeignKey("sales.id"), nullable=False)
+    payment_method = Column(String, nullable=False)  # lightning, machankura, mpesa
+    invoice_id = Column(String, nullable=True)  # Zebedee invoice ID for Lightning
+    amount_sats = Column(Integer, nullable=True)  # Amount in satoshis
+    amount_kes = Column(Float, nullable=False)  # Amount in KES
+    status = Column(String, default="pending")  # pending, confirmed, expired
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    sale = relationship("Sale")

@@ -3,3 +3,4 @@ africastalking
 sqlalchemy
 python-dotenv
 gunicorn
+requests

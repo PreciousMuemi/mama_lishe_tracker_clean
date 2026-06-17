@@ -11,8 +11,10 @@ Responses:
 
 from datetime import date
 from db import SessionLocal
-from models import Vendor, Item, Sale, Payment
+from models import Vendor, Item, Sale, Payment, PaymentIntent
 import sms_service
+import requests
+import os
 
 
 # Default menu items seeded for every new vendor
@@ -61,6 +63,8 @@ def _route(db, vendor: Vendor, levels: list) -> str:
         return _send_reminders(db, vendor)
     elif choice == "4":
         return _daily_summary(db, vendor)
+    elif choice == "5":
+        return _pay_debt(db, vendor, levels[1:])
     else:
         return "END Chaguo si sahihi. Jaribu tena."
 
@@ -139,7 +143,8 @@ def _main_menu() -> str:
         "1. Rekodi Mauzo\n"
         "2. Angalia Madeni\n"
         "3. Tuma Ukumbusho\n"
-        "4. Muhtasari wa Leo"
+        "4. Muhtasari wa Leo\n"
+        "5. Lipa Deni"
     )
 
 
