@@ -34,6 +34,8 @@ def handle(session_id: str, phone_number: str, text: str) -> str:
     try:
         vendor = _get_or_create_vendor(db, phone_number)
         levels = text.split("*") if text else []
+        if not vendor.is_onboarded:
+            return _onboarding_flow(db, vendor, levels)
         return _route(db, vendor, levels)
     finally:
         db.close()
@@ -61,6 +63,70 @@ def _route(db, vendor: Vendor, levels: list) -> str:
         return _daily_summary(db, vendor)
     else:
         return "END Chaguo si sahihi. Jaribu tena."
+
+
+def _onboarding_flow(db, vendor: Vendor, levels: list) -> str:
+    # Level 0: ask for name
+    if len(levels) == 0:
+        return "CON Karibu Mama Lishe Tracker!\nAndika jina lako:"
+
+    name = levels[0].strip()
+    if not name:
+        return "END Jina si sahihi. Tafadhali piga tena uanze upya."
+
+    # Level 1: confirm name and explain Bitcoin wallet
+    if len(levels) == 1:
+        return (
+            f"CON Jina lako ni: {name}?\n"
+            "Bitcoin wallet yako haina KYC, simu yako ndio wallet.\n"
+            "1. Ndiyo\n"
+            "2. Hapana"
+        )
+
+    confirm_name = levels[1].strip()
+    if confirm_name != "1":
+        return "END Sawa. Tafadhali piga tena kuanza onboarding upya."
+
+    # Level 2: ask payment preference
+    if len(levels) == 2:
+        return (
+            "CON Chagua namna unataka malipo:\n"
+            "1. Bitcoin sats\n"
+            "2. M-Pesa\n"
+            "3. Both"
+        )
+
+    preference_choice = levels[2].strip()
+    preference_map = {
+        "1": "sats",
+        "2": "mpesa",
+        "3": "both",
+    }
+    if preference_choice not in preference_map:
+        return "END Chaguo la malipo si sahihi. Tafadhali piga tena."
+
+    # Level 3: save onboarding details and send welcome SMS
+    cleaned_phone = normalize_phone(vendor.phone_number)
+    lightning_address = f"{cleaned_phone}@machankura.com"
+
+    vendor.name = name
+    vendor.payment_preference = preference_map[preference_choice]
+    vendor.lightning_address = lightning_address
+    vendor.is_onboarded = True
+    db.commit()
+
+    sms_service.send_sms(
+        (
+            f"Karibu {vendor.name}! Wallet yako iko tayari. "
+            f"Lightning address: {vendor.lightning_address}"
+        ),
+        [vendor.phone_number]
+    )
+
+    return (
+        "END Hongera! Umefanikiwa kujiunga na Mama Lishe Tracker.\n"
+        f"Lightning address yako ni {vendor.lightning_address}."
+    )
 
 
 # ──────────────────────────────────────────────
@@ -259,11 +325,11 @@ def _daily_summary(db, vendor: Vendor) -> str:
 # ──────────────────────────────────────────────
 
 def _get_or_create_vendor(db, phone_number: str) -> Vendor:
-    phone = sms_service.normalize_phone(phone_number)
+    phone = normalize_phone(phone_number)
     vendor = db.query(Vendor).filter(Vendor.phone_number == phone).first()
 
     if not vendor:
-        vendor = Vendor(phone_number=phone, name="Mama Lishe")
+        vendor = Vendor(phone_number=phone)
         db.add(vendor)
         db.flush()  # get vendor.id
 
@@ -304,3 +370,13 @@ def _check_airtime_reward(db, vendor: Vendor):
     )
     if count > 0 and count % 10 == 0:
         sms_service.send_airtime(vendor.phone_number, "KES 5")
+
+
+def normalize_phone(phone: str) -> str:
+    """Convert common Kenyan formats to 254XXXXXXXX (without +)."""
+    cleaned = (phone or "").strip().replace(" ", "").replace("+", "")
+    if cleaned.startswith("07") or cleaned.startswith("01"):
+        return "254" + cleaned[1:]
+    if cleaned.startswith("7") or cleaned.startswith("1"):
+        return "254" + cleaned
+    return cleaned

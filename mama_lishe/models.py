@@ -9,7 +9,11 @@ class Vendor(Base):
 
     id = Column(Integer, primary_key=True)
     phone_number = Column(String, unique=True, nullable=False)
-    name = Column(String, default="Mama Lishe")
+    name = Column(String)
+    lightning_address = Column(String)
+    payment_preference = Column(String, default="both")
+    sats_balance = Column(Integer, default=0)
+    is_onboarded = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     items = relationship("Item", back_populates="vendor", cascade="all, delete")
